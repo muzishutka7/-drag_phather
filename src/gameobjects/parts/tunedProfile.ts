@@ -1,5 +1,6 @@
 import type { CarDefinition } from '../cars/carCatalog';
 import type { CarEngineProfile, EngineTorquePoint } from '../cars/carProfiles';
+import type { VehiclePartName } from '../../assets/vehicleAssets';
 import { getTorqueAtRpm } from '../race/raceEngine';
 import { getCarUpgrades } from '../../state/carUpgrades';
 import { buildTorqueCurve } from './engineCatalog';
@@ -215,4 +216,9 @@ export function applyParts(base: CarEngineProfile, parts: readonly ShopPart[]): 
 /** Diameter of the installed rims, inches. */
 export function getInstalledRimInch(car: CarDefinition): number {
   return getShopPart(getCarUpgrades(car.id).installed.rims)?.rimInch ?? 13;
+}
+
+/** Artwork of the installed rim (stock art for old or missing save data). */
+export function getInstalledRimAsset(car: CarDefinition): VehiclePartName {
+  return getShopPart(getCarUpgrades(car.id).installed.rims)?.rimAsset ?? 'rim-stock-13';
 }

@@ -49,6 +49,11 @@ function engineSoundAssets(): GameAsset[] {
 function vehicleAssets(quality: GraphicsQuality): GameAsset[] {
   // Every playable car: the player can switch cars in the garage at any time.
   const parts = new Set<VehiclePartName>(playableCars.flatMap((car) => getCarVisualParts(car.visual)));
+  SHOP_PARTS.forEach((part) => {
+    if (part.slot === 'rims' && part.rimAsset) {
+      parts.add(part.rimAsset);
+    }
+  });
   return [...parts].map((name) => ({
     key: getVehiclePartKey(name, quality),
     url: getVehiclePartUrl(name, quality),
@@ -71,7 +76,11 @@ export function getBundleAssets(bundle: AssetBundleName, quality: GraphicsQualit
     case 'garage':
       return [getBackgroundAsset('sunny-garage', quality), ...vehicleAssets(quality), ...engineSoundAssets()];
     case 'partsStore':
-      return [getBackgroundAsset('parts-garage', quality), ...partIconAssets()];
+      return [
+        getBackgroundAsset('parts-garage', quality),
+        ...vehicleAssets(quality),
+        ...partIconAssets(),
+      ];
     case 'race':
       return [
         getBackgroundAsset('race-panorama', quality),

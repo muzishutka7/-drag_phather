@@ -5,8 +5,9 @@ import {
 } from '../../assets/backgrounds';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../config/gameConfig';
 import { palette } from '../../config/palette';
-import { getBackgroundAsset } from '../../assets/assetBundles';
+import { getBundleAssets } from '../../assets/assetBundles';
 import { getAssetPreloader } from '../../assets/AssetPreloadScene';
+import { getVehiclePartKey, vehiclePartNames } from '../../assets/vehicleAssets';
 import {
   getGraphicsQuality,
   setGraphicsQuality,
@@ -19,19 +20,25 @@ import { formatMoney, t, tl } from '../../i18n';
 import { typography } from '../../config/typography';
 import { getCarStats } from '../../gameobjects/cars/carStats';
 import {
-  getSlotParts,
+  getRimDesignSizes,
+  getStoreCardParts,
   isStockPart,
   SLOTS_BY_CATEGORY,
   type PartCategory,
   type ShopPart,
 } from '../../gameobjects/parts/partCatalog';
-import { getInstalledRimInch, getTunedProfile } from '../../gameobjects/parts/tunedProfile';
+import {
+  getInstalledRimAsset,
+  getInstalledRimInch,
+  getTunedProfile,
+} from '../../gameobjects/parts/tunedProfile';
 import { addOwnedPart, installPart } from '../../state/carUpgrades';
 import { getSelectedCar } from '../../state/selectedCar';
 import { spendMoney } from '../../state/wallet';
 import { createWalletBadge, WALLET_BADGE_WIDTH } from '../../ui/createWalletBadge';
 import { CATEGORY_TAB_HEIGHT, createCategoryTabs } from './components/createCategoryTabs';
 import { createPartCarousel, getCarouselHeight, type CarouselGroup } from './components/createPartCarousel';
+import { createRimSizeSelector } from './components/createRimSizeSelector';
 import { createStoreCarDisplay } from './components/createStoreCarDisplay';
 import { openPartDialog } from './components/openPartDialog';
 import { SLOT_LABEL } from './components/partStatus';
@@ -62,6 +69,8 @@ export class PartsStoreScene extends Phaser.Scene {
   private walletBadge?: Phaser.GameObjects.Container;
   /** Rims shown on the car before they are bought; a second tap opens the dialog. */
   private previewRims?: ShopPart;
+  /** Size (part id) picked for every rim design, so the card keeps it. */
+  private readonly rimSizeByDesign = new Map<string, string>();
 
   constructor() {
     super('PartsStoreScene');
@@ -231,11 +240,15 @@ export class PartsStoreScene extends Phaser.Scene {
       scale,
       quality: this.activeQuality,
       rimInch: previewRims?.rimInch ?? getInstalledRimInch(car),
+      rimAsset: previewRims?.rimAsset ?? getInstalledRimAsset(car),
       isPreview: previewRims !== undefined,
     }));
     const groups: CarouselGroup[] = SLOTS_BY_CATEGORY[this.category].map((slot) => ({
       label: t(SLOT_LABEL[slot]),
-      items: getSlotParts(slot).map((part) => ({ part, title: this.getPartTitle(part) })),
+      items: getStoreCardParts(slot).map((part) => {
+        const card = this.getSelectedRimSize(part) ?? part;
+        return { part: card, title: this.getPartTitle(card) };
+      }),
     }));
     const category = this.category;
     this.uiContainer.add(createPartCarousel(this, {
@@ -251,7 +264,30 @@ export class PartsStoreScene extends Phaser.Scene {
       onTap: (part) => this.openPart(part),
     }));
 
+    if (previewRims?.rimBrand) {
+      this.uiContainer.add(createRimSizeSelector(
+        this,
+        getRimDesignSizes(previewRims.rimBrand),
+        previewRims.id,
+        scale,
+        (size) => {
+          this.rimSizeByDesign.set(size.rimBrand as string, size.id);
+          this.previewRims = size;
+          this.drawStore(this.scale.width, this.scale.height);
+        },
+      ).setPosition(margin, carouselBottom + 20 * scale));
+    }
+
     this.uiContainer.add(this.graphicsSettings.container);
+  }
+
+  /** The size chosen for the rim design of this card (the card itself shows the smallest). */
+  private getSelectedRimSize(part: ShopPart): ShopPart | undefined {
+    if (!part.rimBrand) {
+      return undefined;
+    }
+    const sizes = getRimDesignSizes(part.rimBrand);
+    return sizes.find((size) => size.id === this.rimSizeByDesign.get(part.rimBrand as string));
   }
 
   /** The stock engine card shows the car's own engine code. */
@@ -269,6 +305,9 @@ export class PartsStoreScene extends Phaser.Scene {
     // Rims: the first tap shows them on the car, the second opens the details.
     if (part.rimInch && this.previewRims?.id !== part.id) {
       this.previewRims = part;
+      if (part.rimBrand) {
+        this.rimSizeByDesign.set(part.rimBrand, part.id);
+      }
       this.drawStore(this.scale.width, this.scale.height);
       return;
     }
@@ -425,15 +464,9 @@ export class PartsStoreScene extends Phaser.Scene {
 
   private changeBackgroundQuality(quality: GraphicsQuality): void {
     const key = getBackgroundKey(BACKGROUND_NAME, quality);
-
-    if (this.textures.exists(key)) {
-      this.applyBackground(key, quality);
-      return;
-    }
-
     this.isBackgroundLoading = true;
     this.graphicsSettings?.setEnabled(false);
-    void getAssetPreloader(this).loadAssets([getBackgroundAsset(BACKGROUND_NAME, quality)]).then(({ failed }) => {
+    void getAssetPreloader(this).loadAssets(getBundleAssets('partsStore', quality)).then(({ failed }) => {
       if (!this.sys.isActive()) {
         return;
       }
@@ -443,7 +476,7 @@ export class PartsStoreScene extends Phaser.Scene {
         return;
       }
       this.isBackgroundLoading = false;
-      console.error(`Parts store background failed to load (${quality}): ${key}`);
+      console.error(`Parts store assets failed to load (${quality}): ${failed.join(', ')}`);
       setGraphicsQuality(this.activeQuality);
       this.graphicsSettings?.qualitySelector.refresh();
       this.graphicsSettings?.setEnabled(true);
@@ -452,6 +485,7 @@ export class PartsStoreScene extends Phaser.Scene {
 
   private applyBackground(key: string, quality: GraphicsQuality): void {
     const previousKey = this.backgroundKey;
+    const previousQuality = this.activeQuality;
     this.backgroundImage?.setTexture(key);
     this.backgroundKey = key;
     this.activeQuality = quality;
@@ -459,11 +493,17 @@ export class PartsStoreScene extends Phaser.Scene {
     if (previousKey && previousKey !== key && this.textures.exists(previousKey)) {
       this.textures.remove(previousKey);
     }
-
     this.graphicsSettings?.qualitySelector.refresh();
     this.graphicsSettings?.setEnabled(true);
     this.layoutBackground(this.scale.width, this.scale.height);
-    // The car is drawn from the textures of the active quality.
     this.drawStore(this.scale.width, this.scale.height);
+    if (previousQuality !== quality) {
+      vehiclePartNames.forEach((name) => {
+        const oldPartKey = getVehiclePartKey(name, previousQuality);
+        if (this.textures.exists(oldPartKey)) {
+          this.textures.remove(oldPartKey);
+        }
+      });
+    }
   }
 }

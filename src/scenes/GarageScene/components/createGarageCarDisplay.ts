@@ -4,7 +4,11 @@ import { getCarStats } from '../../../gameobjects/cars/carStats';
 import { REFERENCE_CAR_LENGTH_MM } from '../../../gameobjects/cars/carVisuals';
 import { createCarModel, type CarModel } from '../../../gameobjects/cars/createCarModel';
 import { getGraphicsQuality } from '../../../settings/graphicsQuality';
-import { getInstalledRimInch, getTunedProfile } from '../../../gameobjects/parts/tunedProfile';
+import {
+  getInstalledRimAsset,
+  getInstalledRimInch,
+  getTunedProfile,
+} from '../../../gameobjects/parts/tunedProfile';
 import { getEngineWearId } from '../../../state/carUpgrades';
 import {
   carParts,
@@ -110,6 +114,7 @@ export function createGarageCarDisplay(
   const showCar = (car: CarDefinition): ShownCar => {
     const model = createCarModel(scene, car.visual, getGraphicsQuality(), {
       rimInch: getInstalledRimInch(car),
+      rimAsset: getInstalledRimAsset(car),
     });
     const x = getCarX(car);
     model.container.setPosition(x, carGroundY).setScale(pxPerMm);

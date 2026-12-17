@@ -18,8 +18,9 @@ HOLES = 14
 
 
 def svg(content, half, defs=''):
+    defs_tag = f'<defs>{defs}</defs>' if defs else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half} {-half} {2 * half} {2 * half}" '
-            f'width="{2 * half}" height="{2 * half}"><defs>{defs}</defs>{content}</svg>')
+            f'width="{2 * half}" height="{2 * half}">{defs_tag}{content}</svg>')
 
 
 def write(name, half, content, defs=''):
@@ -132,10 +133,6 @@ light = f"""
 <circle r="{TIRE_R}" fill="url(#lo)"/>
 <circle r="{TIRE_R}" fill="url(#rimEdge)"/>
 <circle r="{TIRE_R}" fill="url(#hi)"/>
-<!-- glint along the upper rim lip -->
-<path d="M {-(RIM_R - 6) * math.cos(math.radians(30)):.1f} {-(RIM_R - 6) * math.sin(math.radians(30)):.1f}
-         A {RIM_R - 6} {RIM_R - 6} 0 0 1 {(RIM_R - 6) * math.cos(math.radians(110)):.1f} {-(RIM_R - 6) * math.sin(math.radians(110)):.1f}"
-  fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
 """
 write('wheel-light-stock.svg', TIRE_R + 2, light, light_defs)
 print('ok')

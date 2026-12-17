@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { VehiclePartName } from '../../../assets/vehicleAssets';
 import { typography } from '../../../config/typography';
 import type { CarDefinition } from '../../../gameobjects/cars/carCatalog';
 import { createCarModel } from '../../../gameobjects/cars/createCarModel';
@@ -20,6 +21,7 @@ export interface StoreCarDisplayOptions {
   quality: GraphicsQuality;
   /** Rim diameter to show, inches. */
   rimInch: number;
+  rimAsset: VehiclePartName;
   /** The shown rims are only a preview of a part that is not installed. */
   isPreview: boolean;
 }
@@ -37,7 +39,10 @@ export function createStoreCarDisplay(
     return container;
   }
 
-  const model = createCarModel(scene, car.visual, options.quality, { rimInch: options.rimInch });
+  const model = createCarModel(scene, car.visual, options.quality, {
+    rimInch: options.rimInch,
+    rimAsset: options.rimAsset,
+  });
   const pxPerMm = Math.min(
     (options.right - options.left) / car.visual.lengthMm,
     (areaHeight - LABEL_HEIGHT * scale) / CAR_HEIGHT_MM,

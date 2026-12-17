@@ -1,4 +1,5 @@
 import type { LocalizedText } from '../../i18n';
+import type { VehiclePartName } from '../../assets/vehicleAssets';
 import type { TireGripPoint } from '../cars/carProfiles';
 import { SWAP_ENGINES, type SwapEngine } from './engineCatalog';
 
@@ -82,6 +83,10 @@ export interface ShopPart {
   icon?: string;
   /** Rim diameter, inches (rims only). */
   rimInch?: number;
+  /** Artwork layer used to show this rim on the car. */
+  rimAsset?: VehiclePartName;
+  /** Rim design this size belongs to (every design is sold in several sizes). */
+  rimBrand?: string;
   /** Tire compound (tires only). */
   tire?: TireCompound;
   /** Swapped engine (engine slot only; the stock engine has none). */
@@ -113,59 +118,126 @@ function stock(slot: PartSlot, effects: PartEffects = {}): ShopPart {
   };
 }
 
+/** Rim diameter the cars come with, inches. */
+export const STOCK_RIM_INCH = 13;
+/** Sizes sold for every design: the stock diameter plus these steps. */
+const RIM_SIZE_STEPS = [1, 2, 3, 4] as const;
+/** Extra price per inch over the smallest size, share of that size's price. */
+const RIM_PRICE_PER_INCH = 0.22;
+/** Extra weight per inch over the smallest size, kg per wheel. */
+const RIM_MASS_PER_INCH_KG = 0.55;
+
+interface RimDesign {
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  rimAsset: VehiclePartName;
+  /** Wheel mass and price of the smallest size (stock + 1"). */
+  smallestMassKg: number;
+  smallestPriceUah: number;
+  unlockLevel: number;
+}
+
+const RIM_DESIGNS: readonly RimDesign[] = [
+  {
+    id: 'rims-borbet',
+    name: text('Класичні 5 спиць', 'Classic 5-spoke'),
+    description: text('Стриманий литий дизайн із п’ятьма широкими спицями.', 'A clean alloy design with five broad spokes.'),
+    rimAsset: 'rim-five-spoke-14',
+    smallestMassKg: 6.4,
+    smallestPriceUah: 9_000,
+    unlockLevel: 1,
+  },
+  {
+    id: 'rims-oz',
+    name: text('Спортивні подвійні спиці', 'Sport twin-spoke'),
+    description: text('Подвійні спиці та низький профіль для виразного спортивного вигляду.', 'Twin spokes and a low profile for a distinctive sporty look.'),
+    rimAsset: 'rim-sport-15',
+    smallestMassKg: 6.4,
+    smallestPriceUah: 13_000,
+    unlockLevel: 1,
+  },
+  {
+    id: 'rims-enkei',
+    name: text('Полегшені багатоспицеві', 'Lightweight multi-spoke'),
+    description: text('Тонкі багатоспицеві елементи та мала маса.', 'Fine multi-spoke detail with a low wheel mass.'),
+    rimAsset: 'rim-lightweight-split-15',
+    smallestMassKg: 4.4,
+    smallestPriceUah: 28_000,
+    unlockLevel: 3,
+  },
+  {
+    id: 'rims-alloy',
+    name: text('Шестиспицеві', 'Six-spoke'),
+    description: text('Масивні шість спиць; більший діаметр додає ваги.', 'Six substantial spokes; the larger diameter adds weight.'),
+    rimAsset: 'rim-six-spoke-16',
+    smallestMassKg: 7.6,
+    smallestPriceUah: 15_000,
+    unlockLevel: 2,
+  },
+  {
+    id: 'rims-bbs',
+    name: text('Ковані сітчасті', 'Forged mesh'),
+    description: text('Щільний багатоспицевий візерунок у легкому кованому виконанні.', 'A dense multi-spoke pattern in a lightweight forged build.'),
+    rimAsset: 'rim-mesh-16',
+    smallestMassKg: 5.5,
+    smallestPriceUah: 50_000,
+    unlockLevel: 6,
+  },
+  {
+    id: 'rims-te37',
+    name: text('Ралійні шестиспицеві', 'Rally six-spoke'),
+    description: text('Міцний шестиспицевий вигляд із контрастними заглибленнями.', 'A sturdy six-spoke look with contrasting recessed pockets.'),
+    rimAsset: 'rim-rally-17',
+    smallestMassKg: 5.8,
+    smallestPriceUah: 70_000,
+    unlockLevel: 9,
+  },
+];
+
 /**
- * A set of four rims. Lighter wheels accelerate faster (less mass and less
- * rotating inertia); a bigger diameter takes a wider low-profile tire
- * (more grip and stability).
+ * One size of a rim design (a set of four). Lighter wheels accelerate faster
+ * (less mass and less rotating inertia); a bigger diameter takes a lower
+ * profile tire (more grip and stability) but weighs and costs more.
  */
-function rims(
-  id: string,
-  name: LocalizedText,
-  description: LocalizedText,
-  inch: number,
-  wheelMassKg: number,
-  priceUah: number,
-  unlockLevel: number,
-): ShopPart {
+function rimVariant(design: RimDesign, step: number): ShopPart {
+  const inch = STOCK_RIM_INCH + step;
+  const sizeIndex = step - RIM_SIZE_STEPS[0];
+  const wheelMassKg = design.smallestMassKg + sizeIndex * RIM_MASS_PER_INCH_KG;
   const massDelta = wheelMassKg - STOCK_RIM_MASS_KG;
+  const price = design.smallestPriceUah * (1 + RIM_PRICE_PER_INCH * sizeIndex);
   return {
-    id,
+    id: `${design.id}-${inch}`,
     slot: 'rims',
-    name,
-    description,
-    priceUah,
-    unlockLevel,
+    name: design.name,
+    description: design.description,
+    priceUah: Math.round(price / 500) * 500,
+    unlockLevel: design.unlockLevel,
     rimInch: inch,
+    rimAsset: design.rimAsset,
+    rimBrand: design.id,
     effects: {
       massKg: massDelta * 4,
       // Two driven wheels; a rim's mass sits far from the hub.
       rotatingMassKg: massDelta * 2 * 1.6,
-      gripPercent: (inch - 13) * 1.5,
-      stability: (inch - 13) * 3,
+      gripPercent: (inch - STOCK_RIM_INCH) * 1.5,
+      stability: (inch - STOCK_RIM_INCH) * 3,
     },
   };
 }
 
+const RIM_PARTS: ShopPart[] = RIM_DESIGNS.flatMap(
+  (design) => RIM_SIZE_STEPS.map((step) => rimVariant(design, step)),
+);
+
+/** Sizes of one rim design, smallest first (empty for an unknown design). */
+export function getRimDesignSizes(rimBrand: string): ShopPart[] {
+  return RIM_PARTS.filter((part) => part.rimBrand === rimBrand);
+}
+
 const SUSPENSION_PARTS: ShopPart[] = [
-  { ...stock('rims'), name: text('Штатні сталеві 13"', 'Stock steel 13"'), rimInch: 13 },
-  rims('rims-borbet-14', text('Литі Borbet 14"', 'Borbet alloy 14"'),
-    text('Прості литі диски, трохи легші за сталеві.', 'Basic alloys, a bit lighter than steel.'),
-    14, 6.4, 9_000, 1),
-  rims('rims-oz-15', text('Литі OZ Racing 15"', 'OZ Racing alloy 15"'),
-    text('Ширша шина, більше зчеплення і стійкості.', 'Wider tire, more grip and stability.'),
-    15, 6.8, 16_000, 1),
-  rims('rims-enkei-15', text('Enkei RPF1 15" (полегшені)', 'Enkei RPF1 15" (lightweight)'),
-    text('Легендарні легкі диски: 4,6 кг. Машина помітно жвавіша.', 'Legendary 4.6 kg wheels. The car feels much livelier.'),
-    15, 4.6, 34_000, 3),
-  rims('rims-alloy-16', text('Литі 16" (стиль)', 'Cast 16" (styling)'),
-    text('Великі й важкі: стійкість росте, розгін падає.', 'Big and heavy: more stability, slower acceleration.'),
-    16, 8.4, 20_000, 2),
-  rims('rims-bbs-16', text('Ковані BBS RS-GT 16"', 'BBS RS-GT forged 16"'),
-    text('Ковані диски: великий діаметр без зайвої ваги.', 'Forged: big diameter without the weight.'),
-    16, 5.9, 62_000, 6),
-  rims('rims-te37-17', text('Ковані Volk TE37 17"', 'Volk TE37 forged 17"'),
-    text('Топові ковані диски для широкої низькопрофільної шини.', 'Top forged wheels for a wide low-profile tire.'),
-    17, 6.3, 88_000, 9),
+  { ...stock('rims'), name: text('Штатні сталеві 13"', 'Stock steel 13"'), rimInch: STOCK_RIM_INCH, rimAsset: 'rim-stock-13' },
+  ...RIM_PARTS,
 
   { ...stock('tires'), name: text('Штатні літні шини', 'Stock summer tires') },
   {
@@ -757,6 +829,22 @@ export function getStockPart(slot: PartSlot): ShopPart {
 
 export function getSlotParts(slot: PartSlot): ShopPart[] {
   return SHOP_PARTS.filter((part) => part.slot === slot);
+}
+
+/**
+ * Parts shown as store cards: rim designs are one card each (their sizes are
+ * picked separately), so only the smallest size of a design is listed.
+ */
+export function getStoreCardParts(slot: PartSlot): ShopPart[] {
+  const seen = new Set<string>();
+  return getSlotParts(slot).filter((part) => {
+    if (!part.rimBrand) {
+      return true;
+    }
+    const isNew = !seen.has(part.rimBrand);
+    seen.add(part.rimBrand);
+    return isNew;
+  });
 }
 
 export function getPartCategory(slot: PartSlot): PartCategory {

@@ -37,7 +37,11 @@ import { getRenderResolution, getRenderResolutionScale } from '../../settings/re
 import { createGraphicsSettings, type GraphicsSettings } from '../../ui/createGraphicsSettings';
 import { getEngineHealth, setEngineHealth } from '../../state/engineHealth';
 import { getSelectedCar } from '../../state/selectedCar';
-import { getInstalledRimInch, getTunedProfile } from '../../gameobjects/parts/tunedProfile';
+import {
+  getInstalledRimAsset,
+  getInstalledRimInch,
+  getTunedProfile,
+} from '../../gameobjects/parts/tunedProfile';
 import { getEngineWearId } from '../../state/carUpgrades';
 import { addXp } from '../../state/playerLevel';
 import { earnMoney } from '../../state/wallet';
@@ -589,6 +593,7 @@ export class RaceScene extends Phaser.Scene {
     // Layered car (body, suspension, brakes, tires, rims); origin on the ground.
     this.carModel = createCarModel(this, this.car.visual, this.activeQuality, {
       rimInch: getInstalledRimInch(this.car),
+      rimAsset: getInstalledRimAsset(this.car),
     });
     this.carContainer = this.carModel.container.setDepth(2);
 
