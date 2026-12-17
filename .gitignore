@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 releases/
+android/app/version.properties
 
 # Editor directories and files
 .vscode/*
