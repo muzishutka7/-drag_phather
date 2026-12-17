@@ -18,7 +18,7 @@ const WORSE_COLOR = 0xe2463f;
 const LOST_TO_WEAR_COLOR = 0xf05a36;
 const LOST_TO_WEAR_ALPHA = 0.28;
 
-interface StatRow {
+export interface StatRow {
   label: MessageKey;
   value: (stats: CarStats) => number | undefined;
   format: (value: number) => string;
@@ -36,13 +36,14 @@ interface StatRow {
 /** Smallest visible part of a bar. */
 const MIN_BAR_SHARE = 0.03;
 
-const STAT_ROWS: readonly StatRow[] = [
+export const STAT_ROWS: readonly StatRow[] = [
   { label: 'statPower', value: (s) => s.powerHp, format: (v) => `${Math.round(v)} ${t('unitHp')}`, min: 0, max: 400 },
   { label: 'statTorque', value: (s) => s.torqueNm, format: (v) => `${Math.round(v)} ${t('unitNm')}`, min: 0, max: 500 },
   { label: 'statWeight', value: (s) => s.massKg, format: (v) => `${Math.round(v)} ${t('unitKg')}`, min: 600, max: 1800, lowerIsBetter: true },
   { label: 'statPowerToWeight', value: (s) => s.powerToWeightHpPerTon, format: (v) => `${Math.round(v)} ${t('unitHpPerTon')}`, min: 0, max: 350 },
   { label: 'statDrag', value: (s) => s.dragAreaM2, format: (v) => `${v.toFixed(2)} ${t('unitM2')}`, min: 0.4, max: 1.3, lowerIsBetter: true },
   { label: 'statGrip', value: (s) => s.gripCoefficient, format: (v) => `μ ${v.toFixed(2)}`, min: 0.6, max: 1.6 },
+  { label: 'statStability', value: (s) => s.stability, format: (v) => `${Math.round(v)} / 100`, min: 0, max: 100 },
   { label: 'statTopSpeed', value: (s) => s.topSpeedKph, format: (v) => `${Math.round(v)} ${t('unitKph')}`, min: 100, max: 320 },
   { label: 'statZeroToHundred', value: (s) => s.zeroToHundredSeconds, format: (v) => `${v.toFixed(1)} ${t('unitSeconds')}`, min: 2.5, max: 22, lowerIsBetter: true },
   { label: 'statQuarterMile', value: (s) => s.quarterMileSeconds, format: (v) => `${v.toFixed(2)} ${t('unitSeconds')}`, min: 9, max: 24, lowerIsBetter: true },

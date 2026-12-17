@@ -15,6 +15,25 @@ import {
 import { getRenderResolution, getRenderResolutionScale } from '../../settings/renderResolution';
 import { createGraphicsSettings, type GraphicsSettings } from '../../ui/createGraphicsSettings';
 import { createGarageBackButton } from '../GarageScene/components/createGarageBackButton';
+import { formatMoney, t, tl } from '../../i18n';
+import { typography } from '../../config/typography';
+import { getCarStats } from '../../gameobjects/cars/carStats';
+import {
+  getSlotParts,
+  isStockPart,
+  SLOTS_BY_CATEGORY,
+  type PartCategory,
+  type ShopPart,
+} from '../../gameobjects/parts/partCatalog';
+import { getTunedProfile } from '../../gameobjects/parts/tunedProfile';
+import { addOwnedPart, installPart } from '../../state/carUpgrades';
+import { getSelectedCar } from '../../state/selectedCar';
+import { spendMoney } from '../../state/wallet';
+import { createWalletBadge, WALLET_BADGE_WIDTH } from '../../ui/createWalletBadge';
+import { CATEGORY_TAB_HEIGHT, createCategoryTabs } from './components/createCategoryTabs';
+import { createPartCarousel, getCarouselHeight, type CarouselGroup } from './components/createPartCarousel';
+import { openPartDialog } from './components/openPartDialog';
+import { SLOT_LABEL } from './components/partStatus';
 
 const BACKGROUND_NAME = 'parts-garage';
 
@@ -34,6 +53,10 @@ export class PartsStoreScene extends Phaser.Scene {
   private incomingBackgroundKey = '';
   private transitionBackgroundReady = false;
   private transitionAnimationReady = false;
+  private category: PartCategory = 'suspension';
+  /** Carousel scroll of every category, so switching tabs keeps the place. */
+  private readonly scrollByCategory = new Map<PartCategory, number>();
+  private walletBadge?: Phaser.GameObjects.Container;
 
   constructor() {
     super('PartsStoreScene');
@@ -134,7 +157,142 @@ export class PartsStoreScene extends Phaser.Scene {
     this.graphicsSettings.container.setDepth(10);
     this.backButton.setDepth(10);
     this.graphicsSettings.setEnabled(!this.isBackgroundLoading);
+
+    const car = getSelectedCar();
+    const margin = 20 * scale;
+    const walletRight = width - 34 * scale - 24 * scale - 10 * scale;
+    this.walletBadge = createWalletBadge(this, walletRight, 34 * scale, scale);
+    this.uiContainer.add(this.walletBadge);
+
+    // Title + car summary between the back button and the wallet.
+    const titleLeft = 34 * scale + 24 * scale + 14 * scale;
+    const profile = getTunedProfile(car);
+    const stats = getCarStats(profile);
+    this.uiContainer.add(this.add.text(titleLeft, 14 * scale, `${t('storeTitle')} · ${profile.name}`, {
+      fontFamily: typography.fontFamily,
+      fontStyle: 'bold',
+      fontSize: `${Math.round(18 * scale)}px`,
+      color: '#f3f5f7',
+      stroke: '#101820',
+      strokeThickness: 3 * scale,
+    }));
+    const summary = [
+      profile.engineCode,
+      `${Math.round(stats.powerHp)} ${t('unitHp')}`,
+      `${Math.round(stats.torqueNm)} ${t('unitNm')}`,
+      `${Math.round(stats.massKg)} ${t('unitKg')}`,
+      stats.zeroToHundredSeconds === undefined
+        ? undefined
+        : `0–100 ${stats.zeroToHundredSeconds.toFixed(1)} ${t('unitSeconds')}`,
+      stats.quarterMileSeconds === undefined
+        ? undefined
+        : `${t('statQuarterMile')} ${stats.quarterMileSeconds.toFixed(2)} ${t('unitSeconds')}`,
+    ].filter(Boolean).join('  ·  ');
+    this.uiContainer.add(this.add.text(titleLeft, 38 * scale, summary, {
+      fontFamily: typography.fontFamily,
+      fontSize: `${Math.round(12 * scale)}px`,
+      color: '#cfd6da',
+      stroke: '#101820',
+      strokeThickness: 3 * scale,
+      wordWrap: { width: walletRight - WALLET_BADGE_WIDTH * scale - titleLeft - 10 * scale },
+      maxLines: 1,
+    }));
+
+    const tabsY = 72 * scale;
+    this.uiContainer.add(createCategoryTabs(
+      this,
+      margin,
+      tabsY,
+      width - margin * 2,
+      scale,
+      this.category,
+      (category) => {
+        this.category = category;
+        this.drawStore(this.scale.width, this.scale.height);
+      },
+    ));
+
+    const carouselHeight = getCarouselHeight(scale);
+    const carouselY = Math.max(
+      tabsY + (CATEGORY_TAB_HEIGHT + 16) * scale,
+      height - carouselHeight - 18 * scale,
+    );
+    const groups: CarouselGroup[] = SLOTS_BY_CATEGORY[this.category].map((slot) => ({
+      label: t(SLOT_LABEL[slot]),
+      items: getSlotParts(slot).map((part) => ({ part, title: this.getPartTitle(part) })),
+    }));
+    const category = this.category;
+    this.uiContainer.add(createPartCarousel(this, {
+      x: 0,
+      y: carouselY,
+      width,
+      scale,
+      carId: car.id,
+      groups,
+      scroll: this.scrollByCategory.get(category) ?? 0,
+      onScroll: (scroll) => this.scrollByCategory.set(category, scroll),
+      onTap: (part) => this.openPart(part),
+    }));
+
     this.uiContainer.add(this.graphicsSettings.container);
+  }
+
+  /** The stock engine card shows the car's own engine code. */
+  private getPartTitle(part: ShopPart): string {
+    if (part.slot === 'engine' && isStockPart(part)) {
+      return `${tl(part.name)} ${getSelectedCar().profile.engineCode}`;
+    }
+    return tl(part.name);
+  }
+
+  private openPart(part: ShopPart): void {
+    if (this.isTransitioning || this.settingsOpen) {
+      return;
+    }
+    const car = getSelectedCar();
+    openPartDialog(this, {
+      car,
+      part,
+      title: this.getPartTitle(part),
+      onBuy: () => {
+        if (!spendMoney(part.priceUah)) {
+          return;
+        }
+        addOwnedPart(car.id, part);
+        this.drawStore(this.scale.width, this.scale.height);
+        this.showSpent(part.priceUah);
+      },
+      onInstall: () => {
+        installPart(car.id, part);
+        this.drawStore(this.scale.width, this.scale.height);
+      },
+    });
+  }
+
+  /** "−9 000 грн" floating up from the wallet. */
+  private showSpent(amountUah: number): void {
+    const badge = this.walletBadge;
+    if (!badge || amountUah <= 0) {
+      return;
+    }
+    const scale = Math.min(this.scale.width / GAME_WIDTH, this.scale.height / GAME_HEIGHT);
+    const text = this.add.text(badge.x - 12 * scale, badge.y + 30 * scale, formatMoney(-amountUah), {
+      fontFamily: typography.fontFamily,
+      fontStyle: 'bold',
+      fontSize: `${Math.round(18 * scale)}px`,
+      color: '#ff7a63',
+      stroke: '#101820',
+      strokeThickness: 4 * scale,
+    }).setOrigin(1, 0).setDepth(60);
+    this.tweens.add({
+      targets: text,
+      y: text.y + 28 * scale,
+      alpha: 0,
+      delay: 500,
+      duration: 900,
+      ease: 'Cubic.easeIn',
+      onComplete: () => text.destroy(),
+    });
   }
 
   private applyRenderResolution(): void {

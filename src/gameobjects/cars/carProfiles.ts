@@ -56,8 +56,10 @@ export interface CarEngineProfile {
   cylinderCount: number;
   valveCount: number;
   fuelType: 'gasoline';
-  aspiration: 'naturally-aspirated';
+  aspiration: 'naturally-aspirated' | 'turbo';
   fuelInjection: 'multi-point' | 'carburetor';
+  /** Dressed engine mass (block, head, manifolds, flywheel), kg. Used for engine swaps. */
+  engineMassKg: number;
   drivetrain: Drivetrain;
   idleRpm: number;
   /** The rev limiter cuts fuel at this rpm. */
@@ -91,6 +93,11 @@ export interface CarEngineProfile {
   /** Deceleration produced by full braking (m/s²). */
   brakeDecelerationMps2: number;
   tires: TireProfile;
+  /**
+   * Chassis stability 0..100 (suspension, wheels, tires, body stiffness).
+   * Not used by the drag physics yet: planned for suspension travel and road bumps.
+   */
+  stability: number;
   engineWear: EngineWearProfile;
   torqueCurve: readonly EngineTorquePoint[];
 }
@@ -123,6 +130,7 @@ export const STARTER_COUPE_PROFILE = {
   fuelType: 'gasoline',
   aspiration: 'naturally-aspirated',
   fuelInjection: 'multi-point',
+  engineMassKg: 120,
   drivetrain: 'front-wheel',
   idleRpm: 900,
   redlineRpm: 6_000,
@@ -158,6 +166,7 @@ export const STARTER_COUPE_PROFILE = {
   rollingResistanceCoefficient: 0.013,
   brakeDecelerationMps2: 8,
   tires: STREET_TIRE,
+  stability: 45,
   engineWear: {
     limiterWearPerSecond: 0.05,
     overRevWearPerSecondAt1000Rpm: 4,
@@ -197,6 +206,8 @@ export const MOSKVICH_412_PROFILE = {
   fuelType: 'gasoline',
   aspiration: 'naturally-aspirated',
   fuelInjection: 'carburetor',
+  // Aluminium block and head.
+  engineMassKg: 110,
   drivetrain: 'rear-wheel',
   idleRpm: 850,
   // The aluminium OHC UZAM likes to rev: a bit more headroom over peak power.
@@ -238,6 +249,8 @@ export const MOSKVICH_412_PROFILE = {
   // Drum brakes all round.
   brakeDecelerationMps2: 6.8,
   tires: STREET_TIRE,
+  // Soft 1960s springs, live rear axle on leaf springs.
+  stability: 32,
   engineWear: {
     limiterWearPerSecond: 0.06,
     overRevWearPerSecondAt1000Rpm: 4.5,
@@ -276,6 +289,7 @@ export const TAVRIA_PROFILE = {
   fuelType: 'gasoline',
   aspiration: 'naturally-aspirated',
   fuelInjection: 'carburetor',
+  engineMassKg: 95,
   drivetrain: 'front-wheel',
   idleRpm: 900,
   redlineRpm: 6_200,
@@ -312,6 +326,8 @@ export const TAVRIA_PROFILE = {
   // Front discs, rear drums, very light car.
   brakeDecelerationMps2: 7.5,
   tires: { ...STREET_TIRE, name: 'Street 155/70 R13' },
+  // Light and short, but narrow tires and a short wheelbase.
+  stability: 38,
   engineWear: {
     limiterWearPerSecond: 0.06,
     overRevWearPerSecondAt1000Rpm: 4.5,

@@ -37,6 +37,11 @@ import { getRenderResolution, getRenderResolutionScale } from '../../settings/re
 import { createGraphicsSettings, type GraphicsSettings } from '../../ui/createGraphicsSettings';
 import { getEngineHealth, setEngineHealth } from '../../state/engineHealth';
 import { getSelectedCar } from '../../state/selectedCar';
+import { getInstalledRimInch, getTunedProfile } from '../../gameobjects/parts/tunedProfile';
+import { getEngineWearId } from '../../state/carUpgrades';
+import { addXp } from '../../state/playerLevel';
+import { earnMoney } from '../../state/wallet';
+import { getRaceReward, type RaceReward } from '../../gameobjects/race/raceRewards';
 import { createCheckEngineIcon, type CheckEngineIcon } from '../../ui/createCheckEngineIcon';
 import { createGarageBackButton } from '../GarageScene/components/createGarageBackButton';
 
@@ -118,7 +123,10 @@ export class RaceScene extends Phaser.Scene {
   private carModel?: CarModel;
   private tireEffects?: TireEffects;
   private car: CarDefinition = getSelectedCar();
-  private engine = new RaceEngine(this.car.profile);
+  private engine = new RaceEngine(getTunedProfile(this.car));
+  /** Id the engine condition is saved under (each swapped engine wears on its own). */
+  private engineWearId = this.car.id;
+  private reward: RaceReward | undefined;
   private session = new RaceSession(this.engine);
   private hud?: RaceHud;
   private savedEngineHealth = 100;
@@ -151,14 +159,14 @@ export class RaceScene extends Phaser.Scene {
 
   init(): void {
     this.isBackgroundLoading = false;
-    const car = getSelectedCar();
-    if (car.id !== this.car.id) {
-      this.car = car;
-      this.engine = new RaceEngine(car.profile);
-      this.session = new RaceSession(this.engine);
-    }
+    // Parts may have changed in the store: always build the car anew.
+    this.car = getSelectedCar();
+    this.engine = new RaceEngine(getTunedProfile(this.car));
+    this.session = new RaceSession(this.engine);
+    this.engineWearId = getEngineWearId(this.car.id);
+    this.reward = undefined;
     this.session.restart();
-    this.engine.engineHealth = getEngineHealth(this.engine.profile.id);
+    this.engine.engineHealth = getEngineHealth(this.engineWearId);
     this.savedEngineHealth = this.engine.engineHealth;
     this.carModel = undefined;
     this.drivenWheelRotation = 0;
@@ -207,7 +215,8 @@ export class RaceScene extends Phaser.Scene {
     this.session.update(delta, { throttle, brake });
 
     const phase = this.session.phase;
-    this.hud?.update(this.session, { health: this.engine.engineHealth });
+    this.payReward();
+    this.hud?.update(this.session, { health: this.engine.engineHealth, reward: this.reward });
     this.speedLcd?.update(this.engine.speedKph);
     this.checkEngineIcon?.update(this.engine.engineHealth, this.engine.isOverRevving, this.time.now);
     this.saveEngineHealth(phase === 'finished');
@@ -239,6 +248,17 @@ export class RaceScene extends Phaser.Scene {
     this.tachometerNeedle?.setRotation(NEEDLE_START_ANGLE + Math.PI * rpmProgress);
   }
 
+  /** Pays money and XP once per finished run. */
+  private payReward(): void {
+    const result = this.session.result;
+    if (this.session.phase !== 'finished' || !result || this.reward) {
+      return;
+    }
+    const reward = getRaceReward(result);
+    earnMoney(reward.moneyUah);
+    this.reward = { ...reward, newLevel: addXp(reward.xp) };
+  }
+
   /** Saves the engine condition when it changed noticeably (or when forced). */
   private saveEngineHealth(force: boolean): void {
     const health = this.engine.engineHealth;
@@ -246,7 +266,7 @@ export class RaceScene extends Phaser.Scene {
       return;
     }
 
-    setEngineHealth(this.engine.profile.id, health);
+    setEngineHealth(this.engineWearId, health);
     this.savedEngineHealth = health;
   }
 
@@ -567,7 +587,9 @@ export class RaceScene extends Phaser.Scene {
     }
 
     // Layered car (body, suspension, brakes, tires, rims); origin on the ground.
-    this.carModel = createCarModel(this, this.car.visual, this.activeQuality);
+    this.carModel = createCarModel(this, this.car.visual, this.activeQuality, {
+      rimInch: getInstalledRimInch(this.car),
+    });
     this.carContainer = this.carModel.container.setDepth(2);
 
     this.instrumentContainer = this.add.container(0, 0)
@@ -630,7 +652,10 @@ export class RaceScene extends Phaser.Scene {
     this.hud = createRaceHud(
       this,
       (distance) => this.session.selectDistance(distance),
-      () => this.session.restart(),
+      () => {
+        this.reward = undefined;
+        this.session.restart();
+      },
       () => startSceneWhenReady(this, 'GarageScene'),
     );
     this.layoutRaceArtwork(this.scale.width, this.scale.height);

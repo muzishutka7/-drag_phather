@@ -49,3 +49,16 @@ export function setPartHealth(carId: string, part: CarPart, health: number): voi
     console.warn(`Could not save the ${part} health.`, error);
   }
 }
+
+/** Repair price per percent of condition, UAH (100 % of engine = a full rebuild). */
+const REPAIR_COST_PER_PERCENT_UAH: Record<CarPart, number> = {
+  engine: 120,
+  suspension: 45,
+  body: 70,
+};
+
+/** Price of bringing the part back to 100 %, UAH. */
+export function getRepairCostUah(part: CarPart, health: number): number {
+  const missing = Math.max(0, 100 - health);
+  return Math.ceil((missing * REPAIR_COST_PER_PERCENT_UAH[part]) / 10) * 10;
+}

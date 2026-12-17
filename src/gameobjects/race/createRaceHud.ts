@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { palette } from '../../config/palette';
-import { t, type MessageKey } from '../../i18n';
+import { formatMoney, t, type MessageKey } from '../../i18n';
+import type { RaceReward } from './raceRewards';
 import {
   AMBER_LIGHT_COUNT,
   RACE_DISTANCES,
@@ -15,6 +16,8 @@ const GREEN_ON = 0x37e06a;
 export interface EngineHudState {
   /** 0..100 % */
   health: number;
+  /** Paid for the finished run. */
+  reward?: RaceReward;
 }
 
 export interface RaceHud {
@@ -65,17 +68,17 @@ export function createRaceHud(
 
   // Results.
   const resultPanel = scene.add.container(0, 0);
-  const resultTitle = scene.add.text(0, -135, '', { ...baseStyle, fontSize: '30px' }).setOrigin(0.5);
+  const resultTitle = scene.add.text(0, -165, '', { ...baseStyle, fontSize: '30px' }).setOrigin(0.5);
   const resultBody = scene.add.text(0, -12, '', {
     ...baseStyle,
     fontSize: '19px',
     fontStyle: 'normal',
     lineSpacing: 4,
   }).setOrigin(0.5);
-  resultPanel.add(createPanelBackground(scene, 460, 360));
+  resultPanel.add(createPanelBackground(scene, 460, 420));
   resultPanel.add([resultTitle, resultBody]);
-  resultPanel.add(createButton(scene, -110, 125, 200, 50, t('raceRetry'), onRetry));
-  resultPanel.add(createButton(scene, 110, 125, 200, 50, t('raceGarage'), onGarage));
+  resultPanel.add(createButton(scene, -110, 160, 200, 50, t('raceRetry'), onRetry));
+  resultPanel.add(createButton(scene, 110, 160, 200, 50, t('raceGarage'), onGarage));
 
   container.add([statusText, timerText, lights, choosePanel, resultPanel]);
 
@@ -144,7 +147,8 @@ export function createRaceHud(
 
       const result = session.result;
       if (phase === 'finished' && result) {
-        const key = `${result.distanceMeters}-${result.elapsedSeconds}-${Math.floor(engine.health)}`;
+        const reward = engine.reward;
+        const key = `${result.distanceMeters}-${result.elapsedSeconds}-${Math.floor(engine.health)}-${reward?.moneyUah}`;
         if (key !== lastResultKey) {
           lastResultKey = key;
           resultTitle.setText(`${t('raceFinished')} · ${result.distanceMeters} m`);
@@ -158,6 +162,8 @@ export function createRaceHud(
             `0–100 km/h: ${zeroToHundred}`,
             `${t('raceGrip')}: ×${result.gripMultiplier.toFixed(2)} (${Math.round(result.tireWarmup)}%)`,
             `${t('raceEngine')}: ${Math.floor(engine.health)}%`,
+            ...(reward ? [`${t('raceReward')}: +${formatMoney(reward.moneyUah)} · +${reward.xp} XP`] : []),
+            ...(reward?.newLevel ? [`${t('raceLevelUp')}: ${reward.newLevel}!`] : []),
           ].join('\n'));
         }
       } else {

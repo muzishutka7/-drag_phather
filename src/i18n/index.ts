@@ -53,3 +53,16 @@ export function setLocale(nextLocale: Locale): void {
 export function t(key: MessageKey): string {
   return translations[locale][key];
 }
+
+/** Text that lives in game data (e.g. the parts catalog) instead of locales/*.json. */
+export type LocalizedText = Record<Locale, string>;
+
+export function tl(text: LocalizedText): string {
+  return text[locale];
+}
+
+/** 20000 → "20 000 грн" */
+export function formatMoney(amountUah: number): string {
+  const digits = String(Math.round(Math.abs(amountUah))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${amountUah < 0 ? '−' : ''}${digits} ${t('unitUah')}`;
+}

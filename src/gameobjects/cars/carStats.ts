@@ -13,6 +13,8 @@ export interface CarStats {
   /** Tire friction at the best warmup (base grip × best multiplier). */
   gripCoefficient: number;
   topSpeedKph: number;
+  /** Chassis stability 0..100. */
+  stability: number;
   zeroToHundredSeconds: number | undefined;
   quarterMileSeconds: number | undefined;
 }
@@ -21,7 +23,8 @@ const SIM_STEP_MS = 1000 / 120;
 const SIM_MAX_SECONDS = 40;
 const QUARTER_MILE_METERS = 402;
 const ROLLOUT_METERS = 0.3;
-const LAUNCH_RPM_SHARE = 0.65;
+/** Launch rpm the stats try (share of the redline); the best run counts, as a driver would pick. */
+const LAUNCH_RPM_SHARES = [0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
 const SHIFT_RPM_MARGIN = 100;
 
 const cache = new Map<string, CarStats>();
@@ -44,7 +47,11 @@ export function getCarStats(profile: CarEngineProfile, engineHealth = 100): CarS
   const bestGrip = Math.max(...profile.tires.warmupGripCurve.map((point) => point.gripMultiplier));
   const optimalWarmup = profile.tires.warmupGripCurve
     .find((point) => point.gripMultiplier === bestGrip)?.warmup ?? 75;
-  const run = simulateRun(profile, engineHealth, optimalWarmup);
+  const run = LAUNCH_RPM_SHARES
+    .map((share) => simulateRun(profile, engineHealth, optimalWarmup, share))
+    .reduce((best, next) => (
+      (next.quarterMileSeconds ?? Infinity) < (best.quarterMileSeconds ?? Infinity) ? next : best
+    ));
 
   const stats: CarStats = {
     powerHp: profile.peakPowerHp * powerFactor,
@@ -55,6 +62,7 @@ export function getCarStats(profile: CarEngineProfile, engineHealth = 100): CarS
     gripCoefficient: profile.tires.baseGripCoefficient
       * getGripMultiplier(profile.tires, optimalWarmup),
     topSpeedKph: getTopSpeedKph(profile, powerFactor),
+    stability: profile.stability,
     zeroToHundredSeconds: run.zeroToHundredSeconds,
     quarterMileSeconds: run.quarterMileSeconds,
   };
@@ -66,6 +74,7 @@ function simulateRun(
   profile: CarEngineProfile,
   engineHealth: number,
   warmup: number,
+  launchRpmShare: number,
 ): { zeroToHundredSeconds?: number; quarterMileSeconds?: number } {
   const engine = new RaceEngine(profile);
   engine.engineHealth = engineHealth;
@@ -73,7 +82,7 @@ function simulateRun(
   engine.lockTireWarmup();
 
   // Rev in neutral, then drop the clutch in 1st.
-  const launchRpm = profile.redlineRpm * LAUNCH_RPM_SHARE;
+  const launchRpm = profile.redlineRpm * launchRpmShare;
   for (let guard = 0; engine.rpm < launchRpm && guard < 1000; guard += 1) {
     engine.update(SIM_STEP_MS, { throttle: true, brake: false, holdVehicle: true });
   }

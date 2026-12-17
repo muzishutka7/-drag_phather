@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { palette } from '../../../config/palette';
-import { t } from '../../../i18n';
+import { formatMoney, t } from '../../../i18n';
+import { canAfford } from '../../../state/wallet';
 import type { CarPart } from '../../../state/partHealth';
 import { createConditionIcon } from '../../../ui/createCheckEngineIcon';
 
@@ -22,6 +23,8 @@ const OK_KEY = {
 export interface RepairDialogOptions {
   part: CarPart;
   health: number;
+  /** Repair price, UAH. */
+  costUah: number;
   onConfirm: () => void;
 }
 
@@ -60,10 +63,11 @@ export function openRepairDialog(scene: Phaser.Scene, options: RepairDialogOptio
     align: 'center',
   }).setOrigin(0.5));
   if (needsRepair) {
-    panel.add(scene.add.text(0, 30, `${Math.floor(options.health)}%  →  100%`, {
+    panel.add(scene.add.text(0, 30, `${Math.floor(options.health)}%  →  100%   ·   ${t('repairCost')}: ${formatMoney(options.costUah)}`, {
       fontFamily: 'Arial, sans-serif',
       fontSize: '16px',
-      color: '#aab4bb',
+      // Red when the player cannot pay for it.
+      color: canAfford(options.costUah) ? '#aab4bb' : '#ff7a63',
     }).setOrigin(0.5));
   }
 
@@ -76,10 +80,19 @@ export function openRepairDialog(scene: Phaser.Scene, options: RepairDialogOptio
 
   if (needsRepair) {
     panel.add(createDialogButton(scene, -95, 82, t('repairCancel'), false, close));
-    panel.add(createDialogButton(scene, 95, 82, t('repairConfirm'), true, () => {
+    const affordable = canAfford(options.costUah);
+    const confirm = createDialogButton(scene, 95, 82, t('repairConfirm'), affordable, () => {
+      if (!affordable) {
+        return;
+      }
       options.onConfirm();
       close();
-    }));
+    });
+    if (!affordable) {
+      confirm.setAlpha(0.55);
+      confirm.list.forEach((child) => child.disableInteractive());
+    }
+    panel.add(confirm);
   } else {
     panel.add(createDialogButton(scene, 0, 82, t('repairClose'), true, close));
   }

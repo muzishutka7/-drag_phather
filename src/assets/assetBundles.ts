@@ -5,6 +5,8 @@ import { ENGINE_SOUND_KEYS, getEngineSoundUrls } from '../audio/engineSoundBank'
 import { getBackgroundKey, getBackgroundUrl, type BackgroundName } from './backgrounds';
 import { getRaceAssetKey, getRaceAssetUrl, raceAssetNames } from './raceAssets';
 import { getVehiclePartKey, getVehiclePartUrl, type VehiclePartName } from './vehicleAssets';
+import { SHOP_PARTS } from '../gameobjects/parts/partCatalog';
+import { getPartIconKey } from '../scenes/PartsStoreScene/components/createPartIcon';
 
 /** One file the game needs: an image (texture key) or a sound (audio cache key). */
 export interface GameAsset {
@@ -53,6 +55,15 @@ function vehicleAssets(quality: GraphicsQuality): GameAsset[] {
   }));
 }
 
+/** PNG pictures of store parts (only parts that have one; others are drawn). */
+function partIconAssets(): GameAsset[] {
+  const icons = new Set(SHOP_PARTS.flatMap((part) => (part.icon ? [part.icon] : [])));
+  return [...icons].map((icon) => ({
+    key: getPartIconKey(icon),
+    url: `${import.meta.env.BASE_URL}parts/icons/${icon}.png`,
+  }));
+}
+
 export function getBundleAssets(bundle: AssetBundleName, quality: GraphicsQuality): GameAsset[] {
   switch (bundle) {
     case 'intro':
@@ -60,7 +71,7 @@ export function getBundleAssets(bundle: AssetBundleName, quality: GraphicsQualit
     case 'garage':
       return [getBackgroundAsset('sunny-garage', quality), ...vehicleAssets(quality), ...engineSoundAssets()];
     case 'partsStore':
-      return [getBackgroundAsset('parts-garage', quality)];
+      return [getBackgroundAsset('parts-garage', quality), ...partIconAssets()];
     case 'race':
       return [
         getBackgroundAsset('race-panorama', quality),

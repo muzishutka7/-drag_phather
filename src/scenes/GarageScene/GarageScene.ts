@@ -30,6 +30,7 @@ import { getSelectedCar, setSelectedCar } from '../../state/selectedCar';
 import { createGarageCarDisplay, type GarageCarDisplay } from './components/createGarageCarDisplay';
 import { createPartsStoreButton } from './components/createPartsStoreButton';
 import { createRaceFlagButton } from './components/createRaceFlagButton';
+import { createWalletBadge } from '../../ui/createWalletBadge';
 
 const BACKGROUND_NAME = 'sunny-garage';
 /** The garage background ends slightly zoomed in (after a slow push-in on entry). */
@@ -216,6 +217,7 @@ export class GarageScene extends Phaser.Scene {
       () => startSceneWhenReady(this, 'RaceScene'),
     );
     this.uiContainer.add(this.raceButton);
+    this.uiContainer.add(createWalletBadge(this, width - 34 * scale - 24 * scale - 10 * scale, 34 * scale, scale));
 
     this.carDisplay = createGarageCarDisplay(this, width, height, scale, {
       cars: playableCars,

@@ -9,6 +9,14 @@ import type { AxleVisual, CarVisualProfile } from './carVisuals';
 
 export type CarAxle = 'front' | 'rear';
 
+/** Rim diameter the wheel art is drawn for, inches. */
+const STOCK_RIM_INCH = 13;
+
+export interface CarModelOptions {
+  /** Installed rim diameter, inches (default: the stock 13"). */
+  rimInch?: number;
+}
+
 export interface CarModel {
   /**
    * Container in millimetres: origin on the ground under the middle of the
@@ -30,7 +38,10 @@ export function createCarModel(
   scene: Phaser.Scene,
   visual: CarVisualProfile,
   quality: GraphicsQuality,
+  options: CarModelOptions = {},
 ): CarModel {
+  // The wheel art is a 13" rim; a bigger rim takes more of the same tire diameter.
+  const rimScale = (options.rimInch ?? STOCK_RIM_INCH) / STOCK_RIM_INCH;
   const pixelsPerMm = VEHICLE_PIXELS_PER_MM[quality];
   const container = scene.add.container(0, 0).setName('car-model');
   const originX = visual.lengthMm / 2;
@@ -75,7 +86,7 @@ export function createCarModel(
     const brake = atAxle(axle.brake, axle);
     const caliper = axle.caliper ? atAxle(axle.caliper, axle) : undefined;
     const tire = atAxle(axle.tire, axle);
-    const rim = atAxle(axle.rim, axle);
+    const rim = image(axle.rim, axle.x, axle.y, [0.5, 0.5], axle.wheelScale * rimScale);
     const light = atAxle(axle.light, axle);
     container.add([brake, ...(caliper ? [caliper] : []), tire, rim, light]);
     rotating[name].push(brake, tire, rim);

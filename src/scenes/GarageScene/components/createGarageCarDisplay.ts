@@ -4,7 +4,16 @@ import { getCarStats } from '../../../gameobjects/cars/carStats';
 import { REFERENCE_CAR_LENGTH_MM } from '../../../gameobjects/cars/carVisuals';
 import { createCarModel, type CarModel } from '../../../gameobjects/cars/createCarModel';
 import { getGraphicsQuality } from '../../../settings/graphicsQuality';
-import { carParts, getPartHealth, setPartHealth, type CarPart } from '../../../state/partHealth';
+import { getInstalledRimInch, getTunedProfile } from '../../../gameobjects/parts/tunedProfile';
+import { getEngineWearId } from '../../../state/carUpgrades';
+import {
+  carParts,
+  getPartHealth,
+  getRepairCostUah,
+  setPartHealth,
+  type CarPart,
+} from '../../../state/partHealth';
+import { spendMoney } from '../../../state/wallet';
 import {
   CAR_STATS_PANEL_HEIGHT,
   CAR_STATS_PANEL_WIDTH,
@@ -99,7 +108,9 @@ export function createGarageCarDisplay(
   let shown: ShownCar | undefined;
 
   const showCar = (car: CarDefinition): ShownCar => {
-    const model = createCarModel(scene, car.visual, getGraphicsQuality());
+    const model = createCarModel(scene, car.visual, getGraphicsQuality(), {
+      rimInch: getInstalledRimInch(car),
+    });
     const x = getCarX(car);
     model.container.setPosition(x, carGroundY).setScale(pxPerMm);
     carLayer.add(model.container);
@@ -198,9 +209,12 @@ export function createGarageCarDisplay(
   let panel: CarStatsPanel | undefined;
   function buildPanel(): void {
     panel?.container.destroy(true);
-    const { profile } = cars[index];
+    const car = cars[index];
+    const profile = getTunedProfile(car);
+    // Every engine of the car keeps its own wear.
+    const healthId = (part: CarPart): string => (part === 'engine' ? getEngineWearId(car.id) : car.id);
     const condition = Object.fromEntries(
-      carParts.map((part) => [part, getPartHealth(profile.id, part)]),
+      carParts.map((part) => [part, getPartHealth(healthId(part), part)]),
     ) as Record<CarPart, number>;
     const engineHealth = condition.engine;
     panel = createCarStatsPanel(scene, {
@@ -212,8 +226,12 @@ export function createGarageCarDisplay(
       onPartSelected: (part) => openRepairDialog(scene, {
         part,
         health: condition[part],
+        costUah: getRepairCostUah(part, condition[part]),
         onConfirm: () => {
-          setPartHealth(profile.id, part, 100);
+          if (!spendMoney(getRepairCostUah(part, condition[part]))) {
+            return;
+          }
+          setPartHealth(healthId(part), part, 100);
           // Rebuild after the click has been handled.
           scene.time.delayedCall(0, buildPanel);
         },
