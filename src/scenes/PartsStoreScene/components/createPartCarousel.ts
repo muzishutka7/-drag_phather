@@ -29,6 +29,8 @@ export interface PartCarouselOptions {
   groups: readonly CarouselGroup[];
   /** Scroll position to start from (px). */
   scroll: number;
+  /** Card drawn with an accent border (the part previewed on the car). */
+  highlightPartId?: string;
   onTap: (part: ShopPart) => void;
   onScroll: (scroll: number) => void;
 }
@@ -71,7 +73,7 @@ export function createPartCarousel(
       letterSpacing: 2 * scale,
     }));
     group.items.forEach(({ part, title }) => {
-      const card = createPartCard(scene, options.carId, part, scale, title);
+      const card = createPartCard(scene, options.carId, part, scale, title, part.id === options.highlightPartId);
       card.setPosition(cursor, headerHeight);
       content.add(card);
       hits.push({ part, left: cursor, right: cursor + PART_CARD_WIDTH * scale });

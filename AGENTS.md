@@ -73,7 +73,8 @@ src/
       components/            create*.ts — компоненти гаража
     PartsStoreScene/         магазин тюнінгу: вкладки категорій + горизонтальна карусель деталей + модалка
       components/            createCategoryTabs, createPartCarousel, createPartCard, openPartDialog,
-                             createPartIcon (намальовані іконки-заглушки), partStatus
+                             createPartIcon (намальовані іконки-заглушки), partStatus,
+                             createStoreCarDisplay (авто над каруселлю; прев'ю дисків)
     RaceScene/RaceScene.ts   гонка (найбільший файл, ~800 рядків)
   settings/                  graphicsQuality, renderResolution, frameRate, soundVolume
   state/                     selectedCar, partHealth, engineHealth, wallet, playerLevel, carUpgrades,
@@ -207,6 +208,8 @@ dist/                        результат build (в .gitignore)
 - Свап двигуна: `SwapEngine` (реальні дані донора, маса двигуна, ціна, рівень). Маса авто
   = маса − `engineMassKg` штатного + маса нового. Кожен двигун зношується окремо:
   `getEngineWearId(carId)` (для штатного = carId, тож старі збереження не ламаються).
+- У магазині над каруселлю видно авто. Тап по картці дисків (`rimInch`) спершу лише
+  показує їх на авто (`previewRims`, картка підсвічується), другий тап відкриває модалку.
 - Шини: `tire` (склад гуми, крива прогріву) + розмір від дисків (`TIRE_SIZE_BY_RIM`).
 - Додаючи деталь: запис у `partCatalog.ts` (назва/опис `{ uk, en }` прямо в каталозі через
   `tl()`), реалістична ціна в грн, `unlockLevel`. PNG-картинка — опційно: поле `icon` +

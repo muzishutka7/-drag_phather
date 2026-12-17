@@ -25,6 +25,7 @@ export function createPartCard(
   part: ShopPart,
   scale: number,
   title = tl(part.name),
+  highlighted = false,
 ): Phaser.GameObjects.Container {
   const width = PART_CARD_WIDTH * scale;
   const height = PART_CARD_HEIGHT * scale;
@@ -38,8 +39,8 @@ export function createPartCard(
   background.fillStyle(palette.track, 1);
   background.fillRoundedRect(8 * scale, 8 * scale, width - 16 * scale, 108 * scale, 9 * scale);
   background.lineStyle(
-    (status === 'installed' ? 2.5 : 1.5) * scale,
-    status === 'installed' ? INSTALLED_COLOR : palette.trackBorder,
+    (status === 'installed' || highlighted ? 2.5 : 1.5) * scale,
+    highlighted ? palette.accent : status === 'installed' ? INSTALLED_COLOR : palette.trackBorder,
     1,
   );
   background.strokeRoundedRect(0, 0, width, height, 12 * scale);

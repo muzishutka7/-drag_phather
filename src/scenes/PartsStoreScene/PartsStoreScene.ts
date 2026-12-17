@@ -25,17 +25,20 @@ import {
   type PartCategory,
   type ShopPart,
 } from '../../gameobjects/parts/partCatalog';
-import { getTunedProfile } from '../../gameobjects/parts/tunedProfile';
+import { getInstalledRimInch, getTunedProfile } from '../../gameobjects/parts/tunedProfile';
 import { addOwnedPart, installPart } from '../../state/carUpgrades';
 import { getSelectedCar } from '../../state/selectedCar';
 import { spendMoney } from '../../state/wallet';
 import { createWalletBadge, WALLET_BADGE_WIDTH } from '../../ui/createWalletBadge';
 import { CATEGORY_TAB_HEIGHT, createCategoryTabs } from './components/createCategoryTabs';
 import { createPartCarousel, getCarouselHeight, type CarouselGroup } from './components/createPartCarousel';
+import { createStoreCarDisplay } from './components/createStoreCarDisplay';
 import { openPartDialog } from './components/openPartDialog';
 import { SLOT_LABEL } from './components/partStatus';
 
 const BACKGROUND_NAME = 'parts-garage';
+/** Part cards are drawn smaller than the rest of the UI to leave room for the car. */
+const CARD_SCALE = 0.72;
 
 export class PartsStoreScene extends Phaser.Scene {
   private backgroundKey = '';
@@ -57,6 +60,8 @@ export class PartsStoreScene extends Phaser.Scene {
   /** Carousel scroll of every category, so switching tabs keeps the place. */
   private readonly scrollByCategory = new Map<PartCategory, number>();
   private walletBadge?: Phaser.GameObjects.Container;
+  /** Rims shown on the car before they are bought; a second tap opens the dialog. */
+  private previewRims?: ShopPart;
 
   constructor() {
     super('PartsStoreScene');
@@ -208,15 +213,26 @@ export class PartsStoreScene extends Phaser.Scene {
       this.category,
       (category) => {
         this.category = category;
+        this.previewRims = undefined;
         this.drawStore(this.scale.width, this.scale.height);
       },
     ));
 
-    const carouselHeight = getCarouselHeight(scale);
-    const carouselY = Math.max(
-      tabsY + (CATEGORY_TAB_HEIGHT + 16) * scale,
-      height - carouselHeight - 18 * scale,
-    );
+    // Cards on top, the car stands on the garage floor below them.
+    const cardScale = scale * CARD_SCALE;
+    const carouselY = tabsY + (CATEGORY_TAB_HEIGHT + 10) * scale;
+    const carouselBottom = carouselY + getCarouselHeight(cardScale);
+    const previewRims = this.category === 'suspension' ? this.previewRims : undefined;
+    this.uiContainer.add(createStoreCarDisplay(this, car, {
+      left: margin,
+      right: width - margin,
+      top: carouselBottom + 4 * scale,
+      bottom: height - 12 * scale,
+      scale,
+      quality: this.activeQuality,
+      rimInch: previewRims?.rimInch ?? getInstalledRimInch(car),
+      isPreview: previewRims !== undefined,
+    }));
     const groups: CarouselGroup[] = SLOTS_BY_CATEGORY[this.category].map((slot) => ({
       label: t(SLOT_LABEL[slot]),
       items: getSlotParts(slot).map((part) => ({ part, title: this.getPartTitle(part) })),
@@ -226,10 +242,11 @@ export class PartsStoreScene extends Phaser.Scene {
       x: 0,
       y: carouselY,
       width,
-      scale,
+      scale: cardScale,
       carId: car.id,
       groups,
       scroll: this.scrollByCategory.get(category) ?? 0,
+      highlightPartId: previewRims?.id,
       onScroll: (scroll) => this.scrollByCategory.set(category, scroll),
       onTap: (part) => this.openPart(part),
     }));
@@ -249,6 +266,12 @@ export class PartsStoreScene extends Phaser.Scene {
     if (this.isTransitioning || this.settingsOpen) {
       return;
     }
+    // Rims: the first tap shows them on the car, the second opens the details.
+    if (part.rimInch && this.previewRims?.id !== part.id) {
+      this.previewRims = part;
+      this.drawStore(this.scale.width, this.scale.height);
+      return;
+    }
     const car = getSelectedCar();
     openPartDialog(this, {
       car,
@@ -259,11 +282,13 @@ export class PartsStoreScene extends Phaser.Scene {
           return;
         }
         addOwnedPart(car.id, part);
+        this.previewRims = undefined;
         this.drawStore(this.scale.width, this.scale.height);
         this.showSpent(part.priceUah);
       },
       onInstall: () => {
         installPart(car.id, part);
+        this.previewRims = undefined;
         this.drawStore(this.scale.width, this.scale.height);
       },
     });
@@ -438,5 +463,7 @@ export class PartsStoreScene extends Phaser.Scene {
     this.graphicsSettings?.qualitySelector.refresh();
     this.graphicsSettings?.setEnabled(true);
     this.layoutBackground(this.scale.width, this.scale.height);
+    // The car is drawn from the textures of the active quality.
+    this.drawStore(this.scale.width, this.scale.height);
   }
 }
